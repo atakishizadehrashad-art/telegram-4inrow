@@ -1,73 +1,61 @@
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
+const path = require("path");
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-app.get("/", (req, res) => {
-  res.send(`
-<!DOCTYPE html>
-<html lang="az">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>4 in a Row</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <style>
-    body { font-family: sans-serif; text-align: center; background: #18222d; color: white; margin: 0; padding: 20px; }
-    #status { font-size: 18px; margin-bottom: 15px; color: #64b5f6; font-weight: bold; }
-    #board { display: grid; grid-template-columns: repeat(7, 42px); grid-gap: 6px; justify-content: center; background: #0e1621; padding: 12px; border-radius: 12px; margin: 0 auto; width: fit-content; }
-    .cell { width: 42px; height: 42px; background: #242f3d; border-radius: 50%; cursor: pointer; }
-    .cell.red { background: #e53935; }
-    .cell.yellow { background: #fdd835; }
-    button { margin-top: 20px; padding: 12px 24px; font-size: 15px; border: none; border-radius: 8px; background: #248bcf; color: white; cursor: pointer; font-weight: bold; }
-  </style>
-</head>
-<body>
-  <h2>4 in a Row</h2>
-  <div id="status">Oyuna qoşulun...</div>
-  <div id="board"></div>
-  <button onclick="restart()">Yenidən Başla</button>
+app.use(express.static(path.join(__dirname, "public")));
 
-  <script>
-    const tg = window.Telegram.WebApp;
-    tg.expand();
+const rooms = {};
 
-    const socket = io();
-    const urlParams = new URLSearchParams(window.location.search);
-    let roomId = urlParams.get('startapp') || "default_room";
-    
-    const user = tg.initDataUnsafe?.user || { first_name: "Oyunçu" };
-    socket.emit("joinGame", { roomId, user });
+io.on("connection", (socket) => {
+  socket.on("joinGame", ({ roomId, user }) => {
+    socket.join(roomId);
 
-    const statusDiv = document.getElementById("status");
-    const boardDiv = document.getElementById("board");
+    if (!rooms[roomId]) {
+      rooms[roomId] = {
+        board: Array(6).fill(null).map(() => Array(7).fill(null)),
+        players: [],
+        turn: 0
+      };
+    }
 
-    socket.on("updateGame", (room) => {
-      boardDiv.innerHTML = "";
-      if (room.players.length < 2) {
-        statusDiv.innerText = "İkinci oyunçu gözlənilir...";
-      } else {
-        const turnPlayer = room.players[room.turn];
-        statusDiv.innerText = "Növbə: " + turnPlayer.name;
-      }
+    const room = rooms[roomId];
 
-      for (let r = 0; r < 6; r++) {
-        for (let c = 0; c < 7; c++) {
-          const cell = document.createElement("div");
-          cell.className = "cell " + (room.board[r][c] || "");
-          cell.onclick = () => socket.emit("makeMove", { col: c });
-          boardDiv.appendChild(cell);
+    if (room.players.length < 2 && !room.players.find(p => p.id === socket.id)) {
+      room.players.push({
+        id: socket.id,
+        name: user ? user.first_name : "Oyuncu " + (room.players.length + 1),
+        color: room.players.length === 0 ? "red" : "yellow"
+      });
+    }
+
+    io.to(roomId).emit("updateGame", room);
+
+    socket.on("makeMove", ({ col }) => {
+      const playerIndex = room.players.findIndex(p => p.id === socket.id);
+      if (playerIndex !== room.turn || room.players.length < 2) return;
+
+      for (let r = 5; r >= 0; r--) {
+        if (!room.board[r][col]) {
+          room.board[r][col] = room.players[playerIndex].color;
+          room.turn = room.turn === 0 ? 1 : 0;
+          break;
         }
       }
+      io.to(roomId).emit("updateGame", room);
     });
 
-    function restart() { socket.emit("restartGame"); }
-  </script>
-</body>
-</html>
-  `);
+    socket.on("restartGame", () => {
+      room.board = Array(6).fill(null).map(() => Array(7).fill(null));
+      room.turn = 0;
+      io.to(roomId).emit("updateGame", room);
+    });
+  });
 });
+
+const PORT = process.env.PORT || 10000;
+server.listen(PORT, () => console.log("Server running on port " + PORT));
