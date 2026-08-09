@@ -18,9 +18,9 @@
 </head>
 <body>
   <h2>4 in a Row</h2>
-  <div id="status">Oyuna qoşulun...</div>
+  <div id="status">Oyuna qosulun...</div>
   <div id="board"></div>
-  <button onclick="restart()">Yenidən Başla</button>
+  <button onclick="restart()">Yeniden Basla</button>
 
   <script>
     const tg = window.Telegram.WebApp;
@@ -30,7 +30,7 @@
     const urlParams = new URLSearchParams(window.location.search);
     let roomId = urlParams.get('startapp') || "default_room";
     
-    const user = tg.initDataUnsafe?.user || { first_name: "Oyunçu" };
+    const user = tg.initDataUnsafe?.user || { first_name: "Oyuncu" };
     socket.emit("joinGame", { roomId, user });
 
     const statusDiv = document.getElementById("status");
@@ -39,10 +39,10 @@
     socket.on("updateGame", (room) => {
       boardDiv.innerHTML = "";
       if (room.players.length < 2) {
-        statusDiv.innerText = "İkinci oyunçu gözlənilir...";
+        statusDiv.innerText = "Ikinci oyuncu gozlenilir...";
       } else {
         const turnPlayer = room.players[room.turn];
-        statusDiv.innerText = `Növbə: ${turnPlayer.name} (${turnPlayer.color === 'red' ? 'Qırmızı' : 'Sarı'})`;
+        statusDiv.innerText = "Novbe: " + turnPlayer.name;
       }
 
       for (let r = 0; r < 6; r++) {
